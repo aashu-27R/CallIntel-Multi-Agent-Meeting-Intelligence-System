@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CallIntel — Multi-Agent Meeting Intelligence</title>
+<meta name="description" content="A LangGraph.js + GPT-4o pipeline that turns a sales call transcript into extracted signals, deal-health score, risk report, and a drafted follow-up email." />
+<style>
+  :root{
+    --bg:#0b0d12;
+    --panel:#11141b;
+    --panel-2:#161a23;
+    --border:#222838;
+    --border-soft:#1b2030;
+    --text:#e6e9f2;
+    --muted:#8b93a7;
+    --accent:#7c5cff;
+    --accent-2:#22d3ee;
+    --good:#22c55e;
+    --warn:#f59e0b;
+    --bad:#ef4444;
+    --pill:#1c2233;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,Segoe UI,Inter,Roboto,Helvetica,Arial,sans-serif}
+  a{color:var(--accent-2);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:1180px;margin:0 auto;padding:32px 24px 80px}
+
+  /* ───────── Header ───────── */
+  header{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-bottom:36px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:14px}
+  .logo{
+    width:44px;height:44px;border-radius:12px;
+    background:radial-gradient(120% 120% at 0% 0%, var(--accent) 0%, #4f3ad6 40%, #1c2233 100%);
+    display:grid;place-items:center;font-weight:800;color:white;letter-spacing:.5px;
+    box-shadow:0 8px 32px rgba(124,92,255,.35), inset 0 1px 0 rgba(255,255,255,.15);
+  }
+  .brand h1{font-size:18px;margin:0;letter-spacing:.2px}
+  .brand .sub{color:var(--muted);font-size:12px;margin-top:2px}
+  .header-actions{display:flex;gap:10px;flex-wrap:wrap}
+  .btn{
+    appearance:none;border:1px solid var(--border);background:var(--panel);color:var(--text);
+    padding:9px 14px;border-radius:10px;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;
+    transition:transform .05s ease, background .15s ease, border-color .15s ease;
+  }
+  .btn:hover{background:var(--panel-2);border-color:#2c3346}
+  .btn:active{transform:translateY(1px)}
+  .btn.primary{
+    background:linear-gradient(180deg, #8a6cff 0%, #6a48f5 100%);
+    border-color:#6a48f5;color:white;font-weight:600;
+    box-shadow:0 6px 22px rgba(124,92,255,.35);
+  }
+  .btn.primary:hover{background:linear-gradient(180deg, #9a7cff 0%, #7656ff 100%)}
+  .btn[disabled]{opacity:.5;cursor:not-allowed}
+
+  /* ───────── Hero ───────── */
+  .hero{
+    background:radial-gradient(120% 90% at 100% 0%, rgba(124,92,255,.18), transparent 55%),
+               radial-gradient(80% 60% at 0% 100%, rgba(34,211,238,.10), transparent 60%),
+               linear-gradient(180deg, #11141b 0%, #0e1119 100%);
+    border:1px solid var(--border);border-radius:18px;padding:28px 28px 24px;margin-bottom:24px;
+  }
+  .eyebrow{display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border:1px solid var(--border);border-radius:999px;font-size:11px;color:var(--muted);background:var(--panel-2);letter-spacing:.4px;text-transform:uppercase}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--good);box-shadow:0 0 12px var(--good)}
+  .hero h2{font-size:30px;line-height:1.15;margin:14px 0 8px;letter-spacing:-.2px}
+  .hero p{color:var(--muted);margin:0 0 16px;max-width:760px}
+  .badges{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .badge{font-size:11px;color:var(--muted);background:var(--pill);border:1px solid var(--border);padding:5px 9px;border-radius:7px}
+
+  /* ───────── Controls ───────── */
+  .controls{
+    display:flex;flex-wrap:wrap;align-items:center;gap:12px;
+    background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:18px;
+  }
+  .controls label{font-size:12px;color:var(--muted);margin-right:6px}
+  select{
+    appearance:none;background:var(--panel-2);color:var(--text);border:1px solid var(--border);
+    border-radius:10px;padding:9px 34px 9px 12px;font-size:13px;min-width:330px;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238b93a7' stroke-width='2'><polyline points='6 9 12 15 18 9'/></svg>");
+    background-repeat:no-repeat;background-position:right 12px center;
+  }
+  .grow{flex:1}
+
+  /* ───────── Pipeline diagram ───────── */
+  .pipeline{
+    display:grid;grid-template-columns:repeat(4, 1fr);gap:10px;
+    background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:18px;
+  }
+  .step{
+    position:relative;background:var(--panel-2);border:1px solid var(--border-soft);border-radius:12px;
+    padding:12px 12px 12px 14px;display:flex;align-items:center;gap:12px;transition:all .25s ease;
+  }
+  .step::after{
+    content:"";position:absolute;right:-7px;top:50%;width:10px;height:2px;background:var(--border);
+    transform:translateY(-50%);
+  }
+  .step:last-child::after{display:none}
+  .step .n{
+    width:28px;height:28px;border-radius:8px;display:grid;place-items:center;font-weight:700;font-size:12px;
+    background:#1a2032;border:1px solid var(--border);color:var(--muted);
+  }
+  .step .t{font-size:13px;font-weight:600}
+  .step .d{font-size:11px;color:var(--muted)}
+  .step.is-running{
+    border-color:var(--accent);box-shadow:0 0 0 1px rgba(124,92,255,.4), 0 0 24px rgba(124,92,255,.18);
+  }
+  .step.is-running .n{background:linear-gradient(180deg,#8a6cff,#6a48f5);color:white;border-color:#6a48f5}
+  .step.is-done{border-color:#1f3b2a}
+  .step.is-done .n{background:#0f2a1c;border-color:#1f3b2a;color:var(--good)}
+  .spinner{
+    width:12px;height:12px;border:2px solid rgba(255,255,255,.2);border-top-color:white;border-radius:50%;
+    animation:sp 700ms linear infinite;display:inline-block;margin-left:auto;
+  }
+  @keyframes sp{to{transform:rotate(360deg)}}
+
+  /* ───────── Output panels ───────── */
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:880px){.grid{grid-template-columns:1fr}.pipeline{grid-template-columns:1fr 1fr}.step::after{display:none}}
+  .card{
+    background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:18px;
+    opacity:0;transform:translateY(6px);transition:opacity .35s ease, transform .35s ease;
+  }
+  .card.show{opacity:1;transform:none}
+  .card h3{margin:0 0 4px;font-size:14px;letter-spacing:.2px;display:flex;align-items:center;gap:10px}
+  .card .agent-tag{font-size:10px;color:var(--muted);background:var(--pill);border:1px solid var(--border);padding:3px 7px;border-radius:6px;font-weight:500}
+  .card .lead{color:var(--muted);font-size:12px;margin:0 0 14px}
+  .kv{display:grid;grid-template-columns:160px 1fr;gap:8px 14px;font-size:13px}
+  .kv .k{color:var(--muted)}
+  .pill{display:inline-block;font-size:11px;padding:3px 8px;border-radius:999px;border:1px solid var(--border);background:var(--pill);margin:0 4px 4px 0}
+  .pill.good{background:rgba(34,197,94,.1);border-color:rgba(34,197,94,.35);color:#7ee8a8}
+  .pill.warn{background:rgba(245,158,11,.1);border-color:rgba(245,158,11,.35);color:#fcd277}
+  .pill.bad {background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.35);color:#fca5a5}
+  .pill.info{background:rgba(34,211,238,.08);border-color:rgba(34,211,238,.3);color:#7be0f0}
+
+  /* score ring */
+  .score-wrap{display:flex;align-items:center;gap:18px}
+  .ring{
+    --p:0;
+    width:88px;height:88px;border-radius:50%;
+    background:
+      conic-gradient(var(--accent) calc(var(--p) * 1%), #1a2032 0);
+    display:grid;place-items:center;flex:0 0 88px;position:relative;
+  }
+  .ring::after{
+    content:"";position:absolute;inset:6px;border-radius:50%;background:var(--panel);
+  }
+  .ring span{position:relative;z-index:1;font-size:22px;font-weight:700;letter-spacing:-.5px}
+  .ring small{position:relative;z-index:1;color:var(--muted);font-size:11px;margin-top:-4px}
+  .verdict{font-size:13px;color:#cfd4e4}
+
+  /* risks */
+  .risk{display:grid;grid-template-columns:64px 1fr;gap:12px;align-items:start;padding:10px 0;border-top:1px dashed var(--border-soft)}
+  .risk:first-of-type{border-top:0}
+  .sev{font-size:10px;letter-spacing:.5px;text-align:center;padding:5px 8px;border-radius:6px;font-weight:700}
+  .sev.HIGH{background:rgba(239,68,68,.12);color:#fca5a5;border:1px solid rgba(239,68,68,.35)}
+  .sev.MEDIUM{background:rgba(245,158,11,.12);color:#fcd277;border:1px solid rgba(245,158,11,.35)}
+  .sev.LOW{background:rgba(34,197,94,.12);color:#7ee8a8;border:1px solid rgba(34,197,94,.35)}
+  .risk .t{font-size:13px;font-weight:600;margin-bottom:2px}
+  .risk .r{font-size:12.5px;color:var(--muted)}
+
+  /* email */
+  .email{
+    background:var(--panel-2);border:1px solid var(--border-soft);border-radius:10px;padding:14px 16px;
+    font:13px/1.6 ui-sans-serif,system-ui,-apple-system,Segoe UI,Inter,Roboto;
+    white-space:pre-wrap;color:#dde2f0;
+  }
+  .subject{font-size:13px;color:var(--muted);margin-bottom:10px}
+  .subject b{color:var(--text);font-weight:600}
+
+  /* signals list */
+  ul.clean{list-style:none;padding:0;margin:0}
+  ul.clean li{font-size:13px;padding:5px 0;border-top:1px dashed var(--border-soft);color:#cfd4e4}
+  ul.clean li:first-child{border-top:0}
+  .miniHead{font-size:11px;color:var(--muted);letter-spacing:.4px;text-transform:uppercase;margin:10px 0 6px}
+
+  /* footer */
+  footer{margin-top:36px;color:var(--muted);font-size:12px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  footer a{color:var(--muted)}
+  footer a:hover{color:var(--text)}
+
+  /* skeleton */
+  .skeleton{
+    background:linear-gradient(90deg,#1a1f2c 0%, #232a3c 50%, #1a1f2c 100%);
+    background-size:200% 100%;animation:sk 1.1s linear infinite;border-radius:6px;height:12px;margin:6px 0;
+  }
+  @keyframes sk{to{background-position:-200% 0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <div class="logo">CI</div>
+      <div>
+        <h1>CallIntel</h1>
+        <div class="sub">Multi-Agent Meeting Intelligence System</div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="btn" href="https://github.com/" target="_blank" rel="noopener" id="github-link">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a12 12 0 0 0-3.79 23.4c.6.11.82-.26.82-.58v-2.2c-3.34.73-4.04-1.42-4.04-1.42-.55-1.38-1.34-1.75-1.34-1.75-1.1-.75.08-.74.08-.74 1.22.09 1.86 1.25 1.86 1.25 1.08 1.85 2.83 1.31 3.52 1 .11-.78.42-1.32.77-1.62-2.66-.3-5.46-1.33-5.46-5.93 0-1.31.47-2.38 1.24-3.22-.13-.31-.54-1.54.11-3.2 0 0 1.01-.33 3.3 1.23a11.4 11.4 0 0 1 6 0c2.29-1.56 3.3-1.23 3.3-1.23.66 1.66.25 2.89.13 3.2.77.84 1.24 1.91 1.24 3.22 0 4.61-2.81 5.62-5.49 5.92.43.37.81 1.1.81 2.22v3.29c0 .32.22.7.83.58A12 12 0 0 0 12 .5z"/></svg>
+        Source
+      </a>
+      <button class="btn primary" id="run-btn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+        Run pipeline
+      </button>
+    </div>
+  </header>
+
+  <section class="hero">
+    <span class="eyebrow"><span class="dot"></span> Live demo · runs in your browser</span>
+    <h2>From raw sales call to deal-health score &amp; follow-up email — in 4 agents.</h2>
+    <p>Pick a transcript below and watch the LangGraph pipeline run. Agent 1 extracts signals from the call. Agent 2 scores deal health. Agent 3 flags the risks that could kill the deal. Agent 4 drafts a personalized follow-up email referencing specific moments from the conversation.</p>
+    <div class="badges">
+      <span class="badge">Node.js</span>
+      <span class="badge">TypeScript</span>
+      <span class="badge">LangGraph.js</span>
+      <span class="badge">OpenAI GPT-4o</span>
+      <span class="badge">Braintrust evals</span>
+      <span class="badge">Zod JSON schemas</span>
+    </div>
+  </section>
+
+  <div class="controls">
+    <label for="call">Sales call</label>
+    <select id="call"></select>
+    <div class="grow"></div>
+    <span id="meta" style="color:var(--muted);font-size:12px"></span>
+  </div>
+
+  <div class="pipeline" id="pipeline">
+    <div class="step" data-step="1"><div class="n">1</div><div><div class="t">Transcript Analyzer</div><div class="d">Extract signals</div></div></div>
+    <div class="step" data-step="2"><div class="n">2</div><div><div class="t">Deal Health Scorer</div><div class="d">Score 1-10</div></div></div>
+    <div class="step" data-step="3"><div class="n">3</div><div><div class="t">Risk Flagger</div><div class="d">HIGH / MED / LOW</div></div></div>
+    <div class="step" data-step="4"><div class="n">4</div><div><div class="t">Follow Up Writer</div><div class="d">Drafts email</div></div></div>
+  </div>
+
+  <div class="grid">
+    <!-- Agent 1 -->
+    <div class="card" id="card-1">
+      <h3>🧠 Transcript Analyzer <span class="agent-tag">AGENT 1</span></h3>
+      <p class="lead">Pulls objections, buying signals, competitors, decision-maker presence, next steps, and sentiment from the raw call.</p>
+      <div id="signals"></div>
+    </div>
+
+    <!-- Agent 2 -->
+    <div class="card" id="card-2">
+      <h3>📊 Deal Health Scorer <span class="agent-tag">AGENT 2</span></h3>
+      <p class="lead">Scores 1-10 against a rubric. Lists what's working and what's not.</p>
+      <div id="health"></div>
+    </div>
+
+    <!-- Agent 3 -->
+    <div class="card" id="card-3">
+      <h3>🚨 Risk Flagger <span class="agent-tag">AGENT 3</span></h3>
+      <p class="lead">Identifies what could kill the deal and what to do before the next interaction.</p>
+      <div id="risks"></div>
+    </div>
+
+    <!-- Agent 4 -->
+    <div class="card" id="card-4">
+      <h3>✉️ Follow Up Writer <span class="agent-tag">AGENT 4</span></h3>
+      <p class="lead">Drafts a personalized email referencing real moments from the call — no generic templates.</p>
+      <div id="email"></div>
+    </div>
+  </div>
+
+  <footer>
+    <div>Built by <b style="color:var(--text)">Aashritha</b> · Node.js · TypeScript · LangGraph.js · GPT-4o</div>
+    <div>This page replays cached pipeline output so you don't need an API key.</div>
+  </footer>
+</div>
+
+<script>
+/* ──────────────────────────────────────────────────────────────────
+   Pre-computed pipeline outputs for the 5 hardcoded transcripts.
+   In production, these come live from the LangGraph pipeline.
+   ────────────────────────────────────────────────────────────────── */
+const CALLS = [
+  {
+    id:"CALL-001", company:"Notion", contact:"VP Sales", value:120000, stage:"Proposal",
+    signals:{
+      objections:["Pricing concern raised","Annual commitment hard to sell internally"],
+      buying:["Demo was well-received","Budget confirmed at $120k","Agreed to technical deep dive Tuesday"],
+      competitors:["Salesforce"],
+      dmPresent:"partial", dmDetail:"VP Sales on the call but needs broader internal approval",
+      next:["Technical deep dive Tuesday at 2pm","Revisit contract flexibility before next call"],
+      sentiment:"Cautiously Positive"
+    },
+    health:{score:7, pos:["Demo positively received","Budget confirmed","Concrete next step booked"], neg:["Competitor (Salesforce) actively pitching","Annual commitment objection unresolved"], verdict:"Healthy deal that hinges on flexing commitment terms and displacing Salesforce before the technical demo."},
+    risks:[
+      {sev:"HIGH",   t:"Salesforce competing with a pilot offer", r:"Prospect explicitly named Salesforce as an alternative — risk of losing on perceived flexibility."},
+      {sev:"MEDIUM", t:"Annual commitment objection",            r:"Internal approval is blocked on contract term — propose a quarterly or pilot structure."},
+      {sev:"LOW",    t:"Internal champion needs ammunition",     r:"VP Sales is friendly but needs ROI material to push it past procurement."}
+    ],
+    action:"Send a competitive one-pager vs Salesforce and a flexible contract proposal before the Tuesday demo.",
+    email:{
+      subject:"Following up on today's call + a flexible path on pricing",
+      body:`Hi [Name],
+
+Really enjoyed the conversation today — glad to hear the team responded well to the automation features in last week's demo.
+
+A couple of things I wanted to follow up on before Tuesday:
+
+On the annual commitment — I hear you. Let me put together two flexible scenarios (quarterly + pilot-to-annual) so you have something easy to take internally.
+
+On Salesforce — happy to send a focused, side-by-side comparison for your exact use case so your team is comparing apples to apples, not feature checklists.
+
+Looking forward to the technical deep dive Tuesday at 2pm.
+
+[Signature]`
+    }
+  },
+  {
+    id:"CALL-002", company:"Figma", contact:"CRO", value:200000, stage:"Negotiation",
+    signals:{
+      objections:[],
+      buying:["Legal almost done","Board approval already secured","Budget locked at $200k","Urgency to sign by Friday","No competing vendors"],
+      competitors:[],
+      dmPresent:"yes", dmDetail:"CRO is the decision maker and is driving the timeline",
+      next:["Contracts ready tomorrow","Target signing Friday"],
+      sentiment:"Very Positive"
+    },
+    health:{score:10, pos:["Decision maker driving urgency","Budget locked","No competing vendors","Legal almost complete"], neg:["None material — execution risk only"], verdict:"Sure-thing close. Eliminate process friction and don't introduce anything new before signing."},
+    risks:[
+      {sev:"LOW", t:"Legal redlines could slip Friday target", r:"Legal is 'almost done' — any small redline could push the date."}
+    ],
+    action:"Send contracts within 24 hours and stay on standby for redlines.",
+    email:{
+      subject:"Contracts coming tomorrow — on track for Friday",
+      body:`Hi [Name],
+
+Great call today — congrats on getting board approval lined up so cleanly.
+
+You'll have contracts in your inbox by tomorrow morning. I've briefed our legal team to be on standby so any redlines turn around same-day and we hit your Friday signing target.
+
+Excited to officially get this kicked off with the team.
+
+[Signature]`
+    }
+  },
+  {
+    id:"CALL-003", company:"Rippling", contact:"Head of Marketing", value:80000, stage:"Demo",
+    signals:{
+      objections:["Lost momentum","Budget not approved","Lukewarm interest"],
+      buying:["Willing to review comparison doc"],
+      competitors:["HubSpot"],
+      dmPresent:"no", dmDetail:"Head of Marketing only — no finance or exec sponsor on the call",
+      next:["Send comparison doc"],
+      sentiment:"Cautiously Negative"
+    },
+    health:{score:3, pos:["Door still open to a comparison doc"], neg:["HubSpot leading the evaluation","No budget approved","No decision maker engaged","Conversation has stalled internally"], verdict:"At-risk deal. Recover by re-anchoring on a specific differentiator and pulling a real decision maker into the next conversation."},
+    risks:[
+      {sev:"HIGH", t:"HubSpot leading on demo experience",    r:"Prospect said HubSpot 'did a really good demo last week' and they're leaning that way."},
+      {sev:"HIGH", t:"No budget approved",                    r:"Without budget approval the deal cannot close this cycle regardless of fit."},
+      {sev:"MEDIUM", t:"No decision maker engaged",           r:"Only the Head of Marketing is involved — no finance or exec sponsor."}
+    ],
+    action:"Send a differentiator-led comparison doc and request a 20-min working session with finance to unlock budget.",
+    email:{
+      subject:"Quick comparison vs HubSpot + one ask",
+      body:`Hi [Name],
+
+Thanks for taking the call today — totally understand things have been busy on your end.
+
+I'll send the comparison doc by tomorrow. Rather than feature-for-feature, I'll focus on the 2-3 places we materially outperform HubSpot for marketing teams in your size range, so you have something useful for the internal conversation.
+
+One ask — would it be possible to bring whoever owns the budget call into a 20-minute working session next week? Happy to keep it tight and focused.
+
+[Signature]`
+    }
+  },
+  {
+    id:"CALL-004", company:"Linear", contact:"CEO", value:60000, stage:"Discovery",
+    signals:{
+      objections:[],
+      buying:["CEO driving the conversation","Clear quantified pain (40% of rep time)","Defined success criteria (under 10% in 90 days)","Budget around $60k","Q3 implementation target"],
+      competitors:[],
+      dmPresent:"yes", dmDetail:"CEO is the buyer and has set the success criteria personally",
+      next:["Send proposal"],
+      sentiment:"Very Positive"
+    },
+    health:{score:8, pos:["CEO is the buyer","Quantified, urgent pain","Clear success criteria","Budget and timeline both defined"], neg:["Early stage — proposal not yet sent","No competitive context yet"], verdict:"Strong discovery call. Move fast with a tight proposal mapped to the CEO's 90-day success metric."},
+    risks:[
+      {sev:"MEDIUM", t:"No competitive intel yet",         r:"CEO didn't mention any other vendors — could mean none, or could mean they haven't surfaced yet."},
+      {sev:"LOW",    t:"Q3 timeline creates execution risk",r:"Tight runway between proposal and Q3 implementation — keep procurement on critical path."}
+    ],
+    action:"Send a Q3-aligned proposal within 48 hours mapped to the 'under 10% research time' success metric.",
+    email:{
+      subject:"Proposal coming this week — built around the 90-day target",
+      body:`Hi [Name],
+
+Great discovery call today. The 40%-of-rep-time number really stood out — that's a textbook fit for what we do.
+
+I'll have a proposal in your inbox by the end of the week, built around your 90-day target of getting reps under 10% time spent on manual research. I'll include a Q3 implementation plan so we don't slip your timeline.
+
+Looking forward to getting this in front of you.
+
+[Signature]`
+    }
+  },
+  {
+    id:"CALL-005", company:"Brex", contact:"CFO", value:300000, stage:"Negotiation",
+    signals:{
+      objections:["Minor redlines: data residency clause, liability cap"],
+      buying:["CFO leading the call","Board approved $300k budget","No competing vendors","Wants to close this quarter"],
+      competitors:[],
+      dmPresent:"yes", dmDetail:"CFO is the decision maker and owns both budget and contract",
+      next:["Address redlines today","Close within the quarter"],
+      sentiment:"Very Positive"
+    },
+    health:{score:10, pos:["CFO is the decision maker","Board approved budget","No competing vendors","Quarterly close intent"], neg:["Standard contract redlines outstanding"], verdict:"High-confidence close. Resolve the two redlines fast and protect the timeline."},
+    risks:[
+      {sev:"LOW", t:"Data residency clause needs legal sign-off", r:"Standard ask but can introduce delay if our legal team is slow."},
+      {sev:"LOW", t:"Liability cap negotiation",                  r:"Common friction point — pre-approved fallback language will keep it moving."}
+    ],
+    action:"Loop legal in today on both redlines with pre-approved fallback positions.",
+    email:{
+      subject:"Redlines moving today — on track to close this quarter",
+      body:`Hi [Name],
+
+Thanks for the clean review — appreciate you flagging both points up front.
+
+I've already looped our legal team in on the data residency clause and the liability cap. We have pre-approved fallback language for both, so I expect a same-day turn on the markup.
+
+We'll match your quarterly close timeline. Excited to get this over the line.
+
+[Signature]`
+    }
+  }
+];
+
+/* ──────────────────────────────────────────────────────────────────
+   Renderers
+   ────────────────────────────────────────────────────────────────── */
+const $ = (sel) => document.querySelector(sel);
+
+function fmtUsd(n){ return "$" + n.toLocaleString(); }
+
+function populateSelect(){
+  const sel = $("#call");
+  sel.innerHTML = CALLS.map(c =>
+    `<option value="${c.id}">${c.id} · ${c.company} — ${c.contact} · ${fmtUsd(c.value)} (${c.stage})</option>`
+  ).join("");
+  sel.addEventListener("change", () => resetAndPrime());
+  resetAndPrime();
+}
+
+function currentCall(){ return CALLS.find(c => c.id === $("#call").value); }
+
+function resetAndPrime(){
+  const c = currentCall();
+  $("#meta").textContent = `${c.company} · ${c.contact} · ${fmtUsd(c.value)} · ${c.stage}`;
+  document.querySelectorAll(".step").forEach(s => s.classList.remove("is-running","is-done"));
+  document.querySelectorAll(".card").forEach(card => card.classList.remove("show"));
+  $("#signals").innerHTML = skel(5);
+  $("#health").innerHTML  = skel(4);
+  $("#risks").innerHTML   = skel(4);
+  $("#email").innerHTML   = skel(6);
+}
+
+function skel(n){
+  return Array.from({length:n}).map((_,i) =>
+    `<div class="skeleton" style="width:${60 + Math.random()*35}%"></div>`).join("");
+}
+
+function renderSignals(s){
+  const dmPill = s.dmPresent === "yes" ? `<span class="pill good">Yes — ${s.dmDetail}</span>`
+                : s.dmPresent === "no"  ? `<span class="pill bad">No — ${s.dmDetail}</span>`
+                                        : `<span class="pill warn">Partial — ${s.dmDetail}</span>`;
+  const sentClass = /Positive/.test(s.sentiment) ? "good"
+                  : /Negative/.test(s.sentiment) ? "bad" : "info";
+  return `
+    <div class="kv">
+      <div class="k">Objections</div><div>${pillify(s.objections,"warn","none")}</div>
+      <div class="k">Buying signals</div><div>${pillify(s.buying,"good","none")}</div>
+      <div class="k">Competitors</div><div>${pillify(s.competitors,"bad","none")}</div>
+      <div class="k">Decision maker</div><div>${dmPill}</div>
+      <div class="k">Next steps</div><div>${pillify(s.next,"info","none agreed")}</div>
+      <div class="k">Sentiment</div><div><span class="pill ${sentClass}">${s.sentiment}</span></div>
+    </div>`;
+}
+
+function pillify(arr, cls, empty){
+  if(!arr || !arr.length) return `<span class="pill">${empty}</span>`;
+  return arr.map(x => `<span class="pill ${cls}">${x}</span>`).join("");
+}
+
+function renderHealth(h){
+  const pct = h.score * 10;
+  return `
+    <div class="score-wrap">
+      <div class="ring" style="--p:${pct}"><div style="text-align:center"><span>${h.score}</span><br><small>/ 10</small></div></div>
+      <div class="verdict">${h.verdict}</div>
+    </div>
+    <div class="miniHead">Positive factors</div>
+    <ul class="clean">${h.pos.map(x => `<li>✓ ${x}</li>`).join("")}</ul>
+    <div class="miniHead">Negative factors</div>
+    <ul class="clean">${h.neg.map(x => `<li>– ${x}</li>`).join("")}</ul>`;
+}
+
+function renderRisks(call){
+  const items = call.risks.map((r,i) => `
+    <div class="risk">
+      <div class="sev ${r.sev}">${r.sev}</div>
+      <div><div class="t">Risk ${i+1} — ${r.t}</div><div class="r">${r.r}</div></div>
+    </div>`).join("");
+  return `${items}<div class="miniHead" style="margin-top:14px">Action needed</div><div class="verdict">${call.action}</div>`;
+}
+
+function renderEmail(e){
+  return `
+    <div class="subject"><b>Subject:</b> ${e.subject}</div>
+    <div class="email">${e.body.replace(/</g,"&lt;")}</div>`;
+}
+
+/* ──────────────────────────────────────────────────────────────────
+   Run animation
+   ────────────────────────────────────────────────────────────────── */
+async function run(){
+  const c = currentCall();
+  resetAndPrime();
+  const steps = [
+    {n:1, card:"#card-1", render: () => $("#signals").innerHTML = renderSignals(c.signals)},
+    {n:2, card:"#card-2", render: () => $("#health").innerHTML  = renderHealth(c.health)},
+    {n:3, card:"#card-3", render: () => $("#risks").innerHTML   = renderRisks(c)},
+    {n:4, card:"#card-4", render: () => $("#email").innerHTML   = renderEmail(c.email)},
+  ];
+  $("#run-btn").disabled = true;
+  for(const s of steps){
+    const el = document.querySelector(`.step[data-step="${s.n}"]`);
+    el.classList.add("is-running");
+    el.querySelector(".n").innerHTML = `<div class="spinner"></div>`;
+    await wait(700);
+    s.render();
+    document.querySelector(s.card).classList.add("show");
+    el.classList.remove("is-running");
+    el.classList.add("is-done");
+    el.querySelector(".n").textContent = "✓";
+    await wait(280);
+  }
+  $("#run-btn").disabled = false;
+}
+
+function wait(ms){ return new Promise(r => setTimeout(r, ms)); }
+
+/* ──────────────────────────────────────────────────────────────────
+   Init
+   ────────────────────────────────────────────────────────────────── */
+populateSelect();
+$("#run-btn").addEventListener("click", run);
+// auto-run once on page load
+window.addEventListener("load", () => setTimeout(run, 400));
+</script>
+</body>
+</html>

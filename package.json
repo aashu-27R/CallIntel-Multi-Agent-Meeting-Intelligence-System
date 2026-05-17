@@ -1,0 +1,42 @@
+{
+  "name": "call-intel",
+  "version": "1.0.0",
+  "description": "CallIntel — Multi-Agent Meeting Intelligence System. Takes a sales call transcript, extracts buying signals and objections, scores deal health, and drafts a personalized follow-up email.",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "ts-node src/index.ts",
+    "run:all": "ts-node src/index.ts",
+    "run:one": "ts-node src/index.ts --id",
+    "eval": "ts-node src/eval/braintrust.eval.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "langgraph",
+    "multi-agent",
+    "sales",
+    "meeting-intelligence",
+    "openai",
+    "braintrust"
+  ],
+  "author": "Aashritha",
+  "license": "MIT",
+  "dependencies": {
+    "@langchain/core": "^0.3.18",
+    "@langchain/langgraph": "^0.2.20",
+    "@langchain/openai": "^0.3.14",
+    "braintrust": "^0.0.171",
+    "dotenv": "^16.4.5",
+    "openai": "^4.67.3",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.7.5",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.6.3"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
