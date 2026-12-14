@@ -51,7 +51,6 @@ callIntel/
 ## Setup
 
 ```bash
-cd callIntel
 npm install
 cp .env.example .env
 # then edit .env and fill in OPENAI_API_KEY (BRAINTRUST_API_KEY is optional)
@@ -72,7 +71,7 @@ npm run dev -- --id CALL-002
 npm run dev -- --list
 ```
 
-You'll see each agent's output printed in order — extracted signals, deal-health score, risk report, and the drafted follow-up email — exactly matching the format in the project spec.
+You'll see each agent's output printed in order — extracted signals, deal-health score, risk report, and the drafted follow-up email.
 
 ---
 
